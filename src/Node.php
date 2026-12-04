@@ -31,6 +31,9 @@ final class Node
     /** Where it is in its tab: the top-level ID, then each child's selector and key (`c0/app-row=Berlin`) */
     public string $path = '';
 
+    /** Whether its #[Connected] methods ran: it was placed while a browser was there. */
+    public bool $connected = false;
+
     /** A top-level component's last render sent to the browser. */
     public ?string $sent = null;
 

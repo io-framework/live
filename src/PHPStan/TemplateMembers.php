@@ -5,7 +5,7 @@ namespace Io\Live\PHPStan;
 use PHPStan\Reflection\{ClassReflection, MethodReflection, PropertyReflection};
 use PHPStan\Rules\Methods\AlwaysUsedMethodExtension;
 use PHPStan\Rules\Properties\ReadWritePropertiesExtension;
-use Io\Live\{Component, Every, Ref};
+use Io\Live\{Component, Connected, Every, Ref};
 
 /**
  * PHPStan does not read templates: to it, a private property that only a component's template shows is never
@@ -33,7 +33,8 @@ final class TemplateMembers implements ReadWritePropertiesExtension, AlwaysUsedM
     public function isAlwaysUsed(MethodReflection $method): bool
     {
         return self::isComponent($method->getDeclaringClass())
-            || $method->getDeclaringClass()->getNativeReflection()->getMethod($method->getName())->getAttributes(Every::class) !== [];
+            || $method->getDeclaringClass()->getNativeReflection()->getMethod($method->getName())->getAttributes(Every::class) !== []
+            || $method->getDeclaringClass()->getNativeReflection()->getMethod($method->getName())->getAttributes(Connected::class) !== [];
     }
 
     private static function isReference(PropertyReflection $property, string $propertyName): bool

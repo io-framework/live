@@ -9,7 +9,7 @@ use Io\Container;
 use Io\Environment;
 use Io\Logger;
 use Io\Live\{Circuit, Js, JsException, LiveOptions, LivePlugin};
-use Io\Live\Tests\Fixtures\Bridge;
+use Io\Live\Tests\Fixtures\{Bridge, Plotter};
 
 final class JsTest extends TestCase
 {
@@ -129,6 +129,28 @@ final class JsTest extends TestCase
         $this->expectException(\LogicException::class);
         $this->expectExceptionMessage('is a #[Ref] and must be an ElementReference');
         Circuit::page($this->plugin([Fixtures\Misreferenced::class]), 'test-misreferenced', []);
+    }
+
+    public function testAConnectedMethodRunsWithTheBrowserAndItsCallsFollowTheRender(): void
+    {
+        $this->assertStringContainsString('started 0', Circuit::page($this->plugin([Plotter::class]), 'test-plotter', []));
+
+        $circuit = new Circuit($this->plugin([Plotter::class]), function (string $message): void {
+            $this->sent[] = json_decode($message, true);
+        }, static fn () => null, static fn (): \Closure => static fn () => null);
+        $circuit->handle(json_encode(['t' => 'mount', 'id' => 'c0', 'c' => 'test-plotter', 'p' => (object) []], JSON_THROW_ON_ERROR));
+
+        $this->assertStringContainsString('started 1', (string) $this->sent[0]['html']);
+        $this->assertSame(['t' => 'js', 'f' => 'chart.start', 'a' => [['$liveRef' => ['c0', 'canvas']]]], $this->sent[1]);
+
+        // A connection that comes back to the same circuit finds the component on the page already
+        $circuit->detach();
+        $this->sent = [];
+        $circuit->reattach(function (string $message): void {
+            $this->sent[] = json_decode($message, true);
+        });
+        $this->assertStringContainsString('started 1', (string) $this->sent[0]['html']);
+        $this->assertSame([], array_values(array_filter($this->sent, static fn (array $m) => ($m['t'] ?? null) === 'js')));
     }
 
     public function testWithoutABrowserInvokeFailsAndInvokeVoidIsDropped(): void

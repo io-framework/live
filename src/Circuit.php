@@ -491,7 +491,20 @@ final class Circuit
         foreach ($this->nodes as $node) {
             $this->startTimers($node);
         }
-        $this->changed(onlyIfChanged: false, cause: 'reconnect');
+        $this->serial(function (): void {
+            // Placed while no browser was there: it comes onto the page with this render
+            foreach ($this->nodes as $node) {
+                if ($node->connected) {
+                    continue;
+                }
+                try {
+                    $this->connected($node);
+                } catch (Throwable $e) {
+                    $this->failed($node->id, $e, $node->selector);
+                }
+            }
+            $this->renderAll(false, 'reconnect', []);
+        });
     }
 
     /** Logged; the browser learns that the component failed, and in dev what happened. */
@@ -708,8 +721,22 @@ final class Circuit
             unset($this->restore[$node->path]);
         }
         $this->references($node);
+        if ($this->js->connected) {
+            $this->connected($node);
+        }
         $this->startTimers($node);
         return $node;
+    }
+
+    /** Runs a component's #[Connected] methods: it is on a page with a browser. */
+    private function connected(Node $node): void
+    {
+        $node->connected = true;
+        foreach ((new ReflectionObject($node->component))->getMethods() as $method) {
+            if ($method->getAttributes(Connected::class) !== []) {
+                $method->invoke($node->component);
+            }
+        }
     }
 
     /** Fills a component's #[Ref] properties with the elements of its template they name. */

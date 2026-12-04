@@ -397,6 +397,19 @@ public function chord(): void
 Only the component's own elements count, not those of a child component. A reference that finds no element fails
 the call like a throwing function.
 
+A method marked `#[Connected]` runs when the component comes onto a page with a browser: when the browser connects,
+when a parent's template places it, and again after a lost connection that started a new circuit. The page's first
+render has no browser and runs none. What it hands `invokeVoid()` runs once the render is on the page, so a script
+starts there on the component's elements:
+
+```php
+#[Connected]
+private function start(): void
+{
+    $this->js->invokeVoid('app.keyboard.start', $this->keyboard, $this->range);
+}
+```
+
 Both directions cross a trust boundary. What `invoke()` returns is input like a form field. A `#[JsInvokable]` method
 can be called by any browser with any values, whether or not the page's scripts do: only marked methods are
 reachable, the values are converted to the parameters' types, and its `#[Role]` or `#[Permissions]` hold, but which
@@ -588,8 +601,8 @@ new Development\Hook(
 ```
 
 The package also brings a PHPStan extension (included by `phpstan/extension-installer`): a private property or
-method of a `#[Component]` class that only its template uses no longer counts as unused, and a `#[Ref]` property
-counts as written.
+method of a `#[Component]` class that only its template uses no longer counts as unused, a `#[Ref]` property
+counts as written, and a `#[Connected]` method as used.
 
 ## Development
 
