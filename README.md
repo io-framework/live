@@ -377,7 +377,8 @@ const size = await live.invoke(element, 'resize', 640);   // the component aroun
 `invoke()` throws `JsException` when the function throws, no browser is connected, or no answer came within a
 minute. Only the waiting action stops: the tab's next events wait behind it. During the page's first render no
 browser is connected: `invoke()` throws, `invokeVoid()` is dropped, and the component mounts again once the browser
-connects. `$js->connected` tells which. `live.invoke()` rejects without a connection, and when the method fails or is
+connects. `$js->connected` tells which. The browser connects once the page is parsed, so the page's deferred and
+module scripts have run before the first call reaches them. `live.invoke()` rejects without a connection, and when the method fails or is
 refused, without details.
 
 An element of the component's own template is passed as itself: mark it with `data-ref` and give the component a

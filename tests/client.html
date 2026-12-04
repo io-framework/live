@@ -19,6 +19,8 @@ const server = (m) => ws.onmessage({ data: JSON.stringify(m) });
 const tick = () => new Promise((r) => setTimeout(r, 0));
 const $ = (id) => document.getElementById(id);
 (async () => {
+  check('connects only once the page is parsed', ws === undefined);
+  await new Promise((r) => document.addEventListener('DOMContentLoaded', r, { once: true }));
   ws.onopen();
   // Offline click, then a new circuit: the click is dropped
   $('btn').click();

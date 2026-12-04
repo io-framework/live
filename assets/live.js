@@ -450,5 +450,7 @@
         };
     })();
 
-    connect();
+    // Once the page's deferred and module scripts ran: the server's first calls of Js find their functions
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', connect, { once: true });
+    else connect();
 })();
