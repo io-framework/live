@@ -6,7 +6,7 @@ use Throwable;
 use Io\Attributes\{Controller, Get, Ignore, Inject};
 use Io\Exceptions\ForbiddenException;
 use Io\Http\{Request, Response};
-use Io\Logger;
+use Io\{Csrf, Logger};
 
 /**
  * @internal The browser's WebSocket: one Circuit per connection, left out of the OpenAPI document. A normal route, so the app's middlewares and guards
@@ -45,6 +45,9 @@ final class LiveController
     #[Inject]
     private Logger $logger;
 
+    #[Inject]
+    private Csrf $csrf;
+
     #[Get('/_live')]
     public function connect(Request $req, Response $res): void
     {
@@ -54,7 +57,10 @@ final class LiveController
         }
         $live = $this->live;
         $logger = $this->logger;
-        $res->upgrade(\Http\Response::websocket(static function (\Http\WebSocket $socket) use ($live, $logger, $req): void {
+        $csrf = $this->csrf;
+        $res->upgrade(\Http\Response::websocket(static function (\Http\WebSocket $socket) use ($live, $logger, $csrf, $req): void {
+            // A plain <form> in a template renders the page's CSRF token: the cookie's, as a page would
+            $csrf->adopt($req);
             $send = static function (string $message) use ($socket): void {
                 try {
                     $socket->send($message);
