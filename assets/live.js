@@ -161,6 +161,23 @@
         };
     };
 
+    // An ElementReference: the element with that data-ref in the component's own template, not in a child's
+    const referenced = ([id, name]) => {
+        const component = document.querySelector(`[data-live-id="${CSS.escape(id)}"]`);
+        const found = [...(component?.querySelectorAll(`[data-ref="${CSS.escape(name)}"]`) ?? [])]
+            .find((el) => el.parentElement.closest('[data-live]') === component);
+        if (!found) throw new Error(`no element with data-ref="${name}" in component ${id}`);
+        return found;
+    };
+    // The arguments as the function gets them: every ElementReference in them, however deep, is its element
+    const elements = (value) => {
+        if (Array.isArray(value)) return value.map(elements);
+        if (value === null || typeof value !== 'object') return value;
+        const keys = Object.keys(value);
+        if (keys.length === 1 && keys[0] === '$liveRef') return referenced(value.$liveRef);
+        return Object.fromEntries(keys.map((key) => [key, elements(value[key])]));
+    };
+
     // The server calls a function on window by its path. With a number it waits for what comes back: a promise's
     // value, or what the function threw. Anything JSON can't carry counts as thrown.
     const runJs = async ({ f, a, r }) => {
@@ -170,7 +187,7 @@
             const name = path.pop();
             const owner = path.reduce((object, key) => object?.[key], window);
             if (typeof owner?.[name] !== 'function') throw new Error(`${f} is not a function`);
-            answer = { v: (await owner[name](...a)) ?? null };
+            answer = { v: (await owner[name](...elements(a))) ?? null };
             JSON.stringify(answer);
         } catch (error) {
             if (r === undefined) console.error(`live: ${f}()`, error);

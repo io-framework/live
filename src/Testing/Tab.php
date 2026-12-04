@@ -8,7 +8,7 @@ use PHPUnit\Framework\Assert;
 use Throwable;
 use Io\App;
 use Io\Http\Request;
-use Io\Live\{Circuit, LivePlugin};
+use Io\Live\{Circuit, ElementReference, LivePlugin};
 
 /**
  * One browser tab in a test, without a browser: the app's components with its services, driven through the same
@@ -122,7 +122,8 @@ final class Tab
     /** That a component called $function through Js, with these arguments. */
     public function assertInvoked(string $function, mixed ...$args): self
     {
-        Assert::assertContains([$function, array_values($args)], $this->invoked, 'No such call of JavaScript in this tab');
+        // By value: an ElementReference is equal to another one for the same element
+        Assert::assertContainsEquals([$function, array_values($args)], $this->invoked, 'No such call of JavaScript in this tab');
         return $this;
     }
 
@@ -219,6 +220,7 @@ final class Tab
      */
     private function javascript(string $function, array $args, mixed $id): void
     {
+        $args = array_values(self::references($args));
         $this->invoked[] = [$function, $args];
         $answer = ['t' => 'answer', 'r' => $id, 'v' => null];
         $value = $this->answers[$function] ?? null;
@@ -231,6 +233,26 @@ final class Tab
         if ($id !== null) {
             $this->circuit->handle(json_encode($answer, JSON_THROW_ON_ERROR));
         }
+    }
+
+    /**
+     * The arguments as they left the circuit: every ElementReference, however deep, is one again.
+     *
+     * @param array<array-key, mixed> $value
+     * @return array<array-key, mixed>
+     */
+    private static function references(array $value): array
+    {
+        foreach ($value as $key => $item) {
+            if (!is_array($item)) {
+                continue;
+            }
+            $reference = $item['$liveRef'] ?? null;
+            $value[$key] = count($item) === 1 && is_array($reference) && is_string($reference[0] ?? null) && is_string($reference[1] ?? null)
+                ? new ElementReference($reference[0], $reference[1])
+                : self::references($item);
+        }
+        return $value;
     }
 
     /** @internal What a #[JsInvokable] method returned to the last live.invoke() */

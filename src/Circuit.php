@@ -6,6 +6,7 @@ use Closure;
 use InvalidArgumentException;
 use LogicException;
 use ReflectionMethod;
+use ReflectionNamedType;
 use ReflectionObject;
 use Throwable;
 use WeakMap;
@@ -706,8 +707,24 @@ final class Circuit
             $this->restoreState($component, $this->restore[$node->path]);
             unset($this->restore[$node->path]);
         }
+        $this->references($node);
         $this->startTimers($node);
         return $node;
+    }
+
+    /** Fills a component's #[Ref] properties with the elements of its template they name. */
+    private function references(Node $node): void
+    {
+        foreach ((new ReflectionObject($node->component))->getProperties() as $property) {
+            if ($property->getAttributes(Ref::class) === []) {
+                continue;
+            }
+            $type = $property->getType();
+            if (!$type instanceof ReflectionNamedType || $type->getName() !== ElementReference::class) {
+                throw new LogicException($node->component::class . '::$' . $property->getName() . ' is a #[Ref] and must be an ElementReference');
+            }
+            $property->setValue($node->component, new ElementReference($node->id, $property->getName()));
+        }
     }
 
     /**

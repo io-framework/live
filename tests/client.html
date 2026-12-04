@@ -1,7 +1,7 @@
 <!doctype html><meta charset="utf-8"><title>live.js check</title>
 <!-- Checks live.js against a fake server: php -S localhost:8098 in the repo, open /tests/client.html, every line must say PASS -->
 <body>
-<app-a data-live data-inputs="{}"><input id="f"><button id="btn" data-on-click="go">go</button><input id="typed" data-on-input="search"></app-a>
+<app-a data-live data-inputs="{}"><input id="f"><button id="btn" data-on-click="go">go</button><input id="typed" data-on-input="search"><canvas id="chart" data-ref="chart" data-live-ignore></canvas></app-a>
 <app-b data-live data-inputs="{}"><form><input id="fa" name="a"><input id="fb" name="b"></form><input id="bound" value="ab"><textarea id="ta">x</textarea><select id="sel"><option>1</option><option selected>2</option></select></app-b>
 <app-c data-live data-inputs="{}"><form id="up" data-on-submit="save"><input name="title" value="Trip"><input id="ph" type="file" name="photos[]" multiple><input type="file" name="empty"></form><input id="one" type="file" data-on-change="pick"><div id="ignored" data-live-ignore><span>server</span></div><form id="mix" data-on-submit="mix"><input name="tags" value="a"><input name="tags[]" value="b"></form><form id="pub" data-on-submit="post"><input name="title" value="Note"><button name="as" value="draft">Draft</button><button id="publish" name="as" value="public">Publish</button></form></app-c>
 <pre id="out"></pre>
@@ -39,7 +39,7 @@ const $ = (id) => document.getElementById(id);
   check('no second input call', sent.length === 2);
   // A <p> shows up in front of the focused input
   const f = $('f'); f.focus(); f.value = 'abc';
-  server({ id: 'c0', html: '<p>err</p><input id="f"><button id="btn" data-on-click="go">go</button><input id="typed" data-on-input="search">' });
+  server({ id: 'c0', html: '<p>err</p><input id="f"><button id="btn" data-on-click="go">go</button><input id="typed" data-on-input="search"><canvas id="chart" data-ref="chart" data-live-ignore></canvas>' });
   check('focused input survives a new sibling', $('f') === f && document.activeElement === f && f.value === 'abc');
   // Unbound form fields keep their values
   const b = '<form><input id="fa" name="a"><input id="fb" name="b"></form>';
@@ -147,6 +147,15 @@ const $ = (id) => document.getElementById(id);
   check('js: a missing function is an error', answer(4)?.e === 'bridge.missing is not a function');
   check('js: what JSON cannot carry is an error', typeof answer(5)?.e === 'string');
   check('js: undefined comes back as null', answer(6)?.v === null);
+  // An ElementReference arrives as its element, however deep in the arguments
+  sent.length = 0;
+  const chart = { $liveRef: ['c0', 'chart'] };
+  window.bridge.at = (el, options) => el === $('chart') && options.on[0] === el;
+  server({ t: 'js', f: 'bridge.at', a: [chart, { on: [chart] }], r: 7 });
+  server({ t: 'js', f: 'bridge.at', a: [{ $liveRef: ['c0', 'nowhere'] }], r: 8 });
+  await tick();
+  check('js: a reference is its element', answer(7)?.v === true);
+  check('js: a reference to nothing is an error', answer(8)?.e === 'no element with data-ref="nowhere" in component c0');
   sent.length = 0;
   const logged = console.error; console.error = () => {};
   server({ t: 'js', f: 'bridge.fails', a: [] });

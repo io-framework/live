@@ -1,1 +1,1 @@
-<button data-on-click="read">read</button><button data-on-click="draw">draw</button><p>{{ $this->shown }}</p>
+<button data-on-click="read">read</button><button data-on-click="draw">draw</button><button data-on-click="plot">plot</button><p>{{ $this->shown }}</p><canvas data-ref="chart" data-live-ignore></canvas>

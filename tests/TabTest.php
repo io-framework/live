@@ -6,6 +6,7 @@ use PHPUnit\Framework\TestCase;
 use Io\App;
 use Io\Live\LivePlugin;
 use Io\Live\Testing\Tab;
+use Io\Live\ElementReference;
 use Io\Live\Tests\Fixtures\{Bridge, Basket, BasketBadge, Board, Counter, Badged, Greeter, Item, Searcher, ItemList, Door, Shop, ShoutPlugin, Uploader};
 
 final class TabTest extends TestCase
@@ -46,6 +47,10 @@ final class TabTest extends TestCase
 
         $bridge->click('draw');
         $tab->assertInvoked('chart.draw', 1, 2);
+
+        $bridge->click('plot');
+        $chart = new ElementReference('c0', 'chart');
+        $tab->assertInvoked('chart.plot', $chart, ['on' => $chart, 'points' => [1, 2]]);
 
         $this->assertSame('640px', $bridge->invoke('resize', 640));
         $bridge->assertSee('640px');

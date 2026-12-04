@@ -3,7 +3,7 @@
 namespace Io\Live\Tests\Fixtures;
 
 use Io\Attributes\Inject;
-use Io\Live\{Component, Js, JsException, JsInvokable};
+use Io\Live\{Component, ElementReference, Js, JsException, JsInvokable, Ref};
 
 #[Component(
     selector: 'test-bridge',
@@ -13,6 +13,9 @@ final class Bridge
 {
     #[Inject]
     private Js $js;
+
+    #[Ref]
+    private ElementReference $chart;
 
     public string $shown = 'nothing';
 
@@ -29,6 +32,11 @@ final class Bridge
     {
         $this->shown = 'drawn';
         $this->js->invokeVoid('chart.draw', 1, 2);
+    }
+
+    public function plot(): void
+    {
+        $this->js->invokeVoid('chart.plot', $this->chart, ['on' => $this->chart, 'points' => [1, 2]]);
     }
 
     #[JsInvokable]

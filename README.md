@@ -380,6 +380,23 @@ browser is connected: `invoke()` throws, `invokeVoid()` is dropped, and the comp
 connects. `$js->connected` tells which. `live.invoke()` rejects without a connection, and when the method fails or is
 refused, without details.
 
+An element of the component's own template is passed as itself: mark it with `data-ref` and give the component a
+`#[Ref]` property of that name, which the circuit fills before the first render. The function gets the element, also
+where the reference sits deeper in the arguments. A widget that draws for itself keeps `data-live-ignore` beside it:
+
+```php
+#[Ref]
+private ElementReference $keyboard;    // <svg data-ref="keyboard" data-live-ignore></svg>
+
+public function chord(): void
+{
+    $this->js->invokeVoid('app.keyboard.show', $this->keyboard, $this->notes);   // show(element, notes)
+}
+```
+
+Only the component's own elements count, not those of a child component. A reference that finds no element fails
+the call like a throwing function.
+
 Both directions cross a trust boundary. What `invoke()` returns is input like a form field. A `#[JsInvokable]` method
 can be called by any browser with any values, whether or not the page's scripts do: only marked methods are
 reachable, the values are converted to the parameters' types, and its `#[Role]` or `#[Permissions]` hold, but which
@@ -571,7 +588,8 @@ new Development\Hook(
 ```
 
 The package also brings a PHPStan extension (included by `phpstan/extension-installer`): a private property or
-method of a `#[Component]` class that only its template uses no longer counts as unused.
+method of a `#[Component]` class that only its template uses no longer counts as unused, and a `#[Ref]` property
+counts as written.
 
 ## Development
 

@@ -24,9 +24,10 @@ final class JsTest extends TestCase
     /** @var array<string, mixed> The next answer of the browser, as it sends it */
     private array $answer = ['v' => 'dark'];
 
-    private function plugin(): LivePlugin
+    /** @param list<class-string> $components */
+    private function plugin(array $components = [Bridge::class]): LivePlugin
     {
-        $live = new LivePlugin([Bridge::class]);
+        $live = new LivePlugin($components);
         $live->boot(new Container(), new class extends Environment {
             public function __construct()
             {
@@ -111,6 +112,23 @@ final class JsTest extends TestCase
 
         $this->assertStringContainsString('drawn', (string) $this->sent[0]['html']);
         $this->assertSame(['t' => 'js', 'f' => 'chart.draw', 'a' => [1, 2]], $this->sent[1]);
+    }
+
+    public function testAnElementReferenceTravelsAsTheComponentsIdAndTheElementsName(): void
+    {
+        $this->mounted();
+        $this->handle(['t' => 'call', 'id' => 'c0', 'm' => 'plot', 'a' => []]);
+
+        // Nothing changed to render: the call is all that goes out
+        $chart = ['$liveRef' => ['c0', 'chart']];
+        $this->assertSame([['t' => 'js', 'f' => 'chart.plot', 'a' => [$chart, ['on' => $chart, 'points' => [1, 2]]]]], $this->sent);
+    }
+
+    public function testARefThatIsNoElementReferenceIsRefused(): void
+    {
+        $this->expectException(\LogicException::class);
+        $this->expectExceptionMessage('is a #[Ref] and must be an ElementReference');
+        Circuit::page($this->plugin([Fixtures\Misreferenced::class]), 'test-misreferenced', []);
     }
 
     public function testWithoutABrowserInvokeFailsAndInvokeVoidIsDropped(): void
