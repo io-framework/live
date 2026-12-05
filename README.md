@@ -86,9 +86,9 @@ The selector is `app-` and the class name in kebab case (`CartBadge` is `<app-ca
 3. The server creates every component again with the same inputs (a "circuit" per tab) and keeps it in memory
    until the tab closes; after a dropped connection a while longer (see Reconnect).
 4. Children placed by templates get IDs from the server (`c0.1`), so events reach the right instance.
-5. `data-on-click="method"` (with an optional `data-arg`), `data-on-input` (the field's value, debounced),
-   `data-on-change` (value, `checked` for a checkbox, the file for a file input) and `data-on-submit` (the form
-   as an object, files included) call the
+5. `data-on-click="method"` and `data-on-dblclick` (with an optional `data-arg`), `data-on-input` (the field's
+   value, debounced), `data-on-change` (value, `checked` for a checkbox, the file for a file input),
+   `data-on-submit` (the form as an object, files included) and `data-on-close` (a `<dialog>` closed) call the
    component's method. `data-on-click="remove($line->product)"` passes arguments of any type, objects included: they
    stay on the server, the browser only gets an ID for the call. What the event brings comes after them, so
    the stock page's `data-on-change="set($product)"` calls `set($product, $value)`. Use `'` for strings inside the attribute. A call keeps its ID
@@ -321,6 +321,10 @@ and again whenever `#[Input(query: ...)]` properties change the address. The bro
 like a query parameter: only a path of this site (one leading `/`, no `//`, no backslash, whitespace or control
 characters, at most 2048 bytes) is taken, else it keeps the last one, `/` at first.
 
+State that changes outside an action, in a `Messaging\Channel` subscription the component started or a `Timer`
+of its own, renders with `$connection->render()`: the tab renders what changed, in its turn, as after an action.
+Actions, `#[Every]` timers and broadcasts render by themselves.
+
 `$request->principal` is what the middlewares found when the WebSocket connected, not refreshed until a
 reconnect. Once its `exp` has passed, the next mount or call closes the connection and the browser reconnects.
 A principal with a `sid` claim (a session of io/auth) also closes its connections as soon as Io's `SignOuts`
@@ -401,6 +405,26 @@ public function chord(): void
 
 Only the component's own elements count, not those of a child component. A reference that finds no element fails
 the call like a throwing function.
+
+`invokeVoidOn()` calls a method of the element itself: `showModal()` and `close()` of a `<dialog>`, `focus()`,
+`scrollIntoView()`. A dialog's `data-on-close` tells the component when it closed, by Escape, a
+`<form method="dialog">` or `close()`:
+
+```php
+#[Ref]
+private ElementReference $dialog;    // <dialog data-ref="dialog" data-on-close="closed">
+
+public function open(): void
+{
+    $this->open = true;
+    $this->js->invokeVoidOn($this->dialog, 'showModal');
+}
+
+public function closed(): void
+{
+    $this->open = false;
+}
+```
 
 A method marked `#[Connected]` runs when the component comes onto a page with a browser: when the browser connects,
 when a parent's template places it, and again after a lost connection that started a new circuit. The page's first
@@ -491,6 +515,9 @@ A file the browser can't read marks the component with `data-live-error`.
 An element with `data-live-ignore` belongs to the browser once it is on the page: a render doesn't touch it or
 what is inside it. For an editor, a map or another widget that keeps its own DOM; put a `data-key` on it so it
 moves along with its row.
+
+A `<dialog>` keeps its `open` through a render: the browser opens one with `showModal()`, so open and close it from
+a script (`$js->invokeVoid()`) and let its `close` event tell the component.
 
 ## Reconnect
 

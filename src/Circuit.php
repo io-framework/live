@@ -117,7 +117,11 @@ final class Circuit
         $this->context = FiberLocal::capture();
         $this->services = $live->scope();
         $this->objects = new WeakMap();
-        $this->connection = new Connection($request ?? Request::fromParts('GET', '/'), $page);
+        $this->connection = new Connection(
+            $request ?? Request::fromParts('GET', '/'),
+            $page,
+            fn () => $this->changed(cause: 'Connection::render()'),
+        );
         $this->services->put($this->connection);
         $this->js = new Js(fn (string $message) => ($this->send)($message), fn (): bool => $this->working);
         $this->services->put($this->js);

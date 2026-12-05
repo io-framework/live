@@ -4,11 +4,23 @@
 <app-a data-live data-inputs="{}"><input id="f"><button id="btn" data-on-click="go">go</button><input id="typed" data-on-input="search"><canvas id="chart" data-ref="chart" data-live-ignore></canvas></app-a>
 <app-b data-live data-inputs="{}"><form><input id="fa" name="a"><input id="fb" name="b"></form><input id="bound" value="ab"><textarea id="ta">x</textarea><select id="sel"><option>1</option><option selected>2</option></select></app-b>
 <app-c data-live data-inputs="{}"><form id="up" data-on-submit="save"><input name="title" value="Trip"><input id="ph" type="file" name="photos[]" multiple><input type="file" name="empty"></form><input id="one" type="file" data-on-change="pick"><div id="ignored" data-live-ignore><span>server</span></div><form id="mix" data-on-submit="mix"><input name="tags" value="a"><input name="tags[]" value="b"></form><form id="pub" data-on-submit="post"><input name="title" value="Note"><button name="as" value="draft">Draft</button><button id="publish" name="as" value="public">Publish</button></form></app-c>
+<app-d data-live data-inputs="{}"><dialog id="modal" data-ref="modal" data-on-close="closed"><p>rendered</p></dialog><button id="twice" data-on-dblclick="reset" data-arg="pan">reset</button></app-d>
 <pre id="out"></pre>
 <script>
 const sent = []; let ws;
 window.WebSocket = class { constructor() { ws = this; } send(m) { sent.push(JSON.parse(m)); } };
-window.Io = { directive(attr, type, fn) { document.addEventListener(type, (e) => { const el = e.target.closest(`[${attr}]`); if (el) fn(el, e); }); } };
+// As io.js does it: one listener on the document, on the way down when capture is set
+window.Io = {
+  directive(attr, type, fn, capture = false) {
+    const listener = (e) => {
+      const el = e.target.closest(`[${attr}]`);
+      if (el) {
+        fn(el, e);
+      }
+    };
+    document.addEventListener(type, listener, capture);
+  },
+};
 </script>
 <script src="../assets/live.js"></script>
 <script>
@@ -27,7 +39,7 @@ const $ = (id) => document.getElementById(id);
   await tick();
   server({ t: 'circuit', token: 't1', resumed: false });
   await tick();
-  check('queue dropped on new circuit', sent.filter((m) => m.t === 'call').length === 0 && sent.filter((m) => m.t === 'mount').length === 3);
+  check('queue dropped on new circuit', sent.filter((m) => m.t === 'call').length === 0 && sent.filter((m) => m.t === 'mount').length === 4);
   // Resumed circuit keeps the queue
   sent.length = 0; ws.onclose(); $('btn').click(); await tick(); ws.onopen();
   server({ t: 'circuit', token: 't1', resumed: true });
@@ -186,6 +198,28 @@ const $ = (id) => document.getElementById(id);
   ws.onopen();
   server({ t: 'circuit', token: 't1', resumed: true });
   await tick();
+  // The server opens the dialog by calling its own method
+  server({ t: 'js', f: 'showModal', a: [], o: { $liveRef: ['c3', 'modal'] } });
+  await tick();
+  check('js: o calls a method of the element', $('modal').open);
+
+  // A dialog the browser opened stays open through a render
+  const dialog = '<dialog id="modal" data-ref="modal" data-on-close="closed"><p>rendered again</p></dialog>';
+  const button = '<button id="twice" data-on-dblclick="reset" data-arg="pan">reset</button>';
+  server({ id: 'c3', html: dialog + button });
+  check('a dialog stays open', $('modal').open);
+
+  // Closing it calls data-on-close, though close doesn't bubble
+  sent.length = 0;
+  $('modal').close();
+  await new Promise((r) => setTimeout(r, 10));
+  check('data-on-close calls its method', sent.some((m) => m.t === 'call' && m.m === 'closed'));
+
+  // A double click calls data-on-dblclick with its data-arg
+  sent.length = 0;
+  $('twice').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+  await tick();
+  check('data-on-dblclick calls its method', sent.some((m) => m.t === 'call' && m.m === 'reset' && m.a[0] === 'pan'));
   // The server sends the browser elsewhere
   server({ t: 'navigate', url: '#navigated' });
   check('navigate loads the url', location.hash === '#navigated');

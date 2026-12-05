@@ -2,6 +2,7 @@
 
 namespace Io\Live;
 
+use Closure;
 use InvalidArgumentException;
 use Io\Http\{Redirect, Request};
 
@@ -19,6 +20,9 @@ final class Connection
 
     private ?string $navigation = null;
 
+    /** @var (Closure(): void)|null How the circuit renders; null during the page's first render */
+    private ?Closure $render;
+
     /**
      * The page's path and query as the browser's address shows it ("/films?tag[]=action"), for "sign in and come
      * back" links: `'/login?next=' . rawurlencode($this->connection->page)`. During the page's first render it is
@@ -32,9 +36,12 @@ final class Connection
      *
      * @param Request $request The request the WebSocket came in with, or the page's during its first render
      * @param string|null $page Where the browser is, as it reported it; null takes $request's own path and query
+     * @param (Closure(): void)|null $render How the circuit renders what changed, in its turn
      */
-    public function __construct(public private(set) Request $request, ?string $page = null)
+    public function __construct(public private(set) Request $request, ?string $page = null, ?Closure $render = null)
     {
+        $this->render = $render;
+
         if ($page === null) {
             $this->page = $request->url();
             return;
@@ -55,6 +62,18 @@ final class Connection
             throw new InvalidArgumentException("navigate() takes a path on this site, not '$url'");
         }
         $this->navigation = $url;
+    }
+
+    /**
+     * The tab renders what changed, as after an action. For state that changes outside one: in a
+     * Messaging\Channel subscription the component started, or a Timer of its own. Actions, #[Every] timers and
+     * broadcasts render by themselves.
+     */
+    public function render(): void
+    {
+        if ($this->render !== null) {
+            ($this->render)();
+        }
     }
 
     /** @internal The circuit came back on a new connection, $page as its browser reported it. */

@@ -178,15 +178,23 @@
         return Object.fromEntries(keys.map((key) => [key, elements(value[key])]));
     };
 
-    // The server calls a function on window by its path. With a number it waits for what comes back: a promise's
-    // value, or what the function threw. Anything JSON can't carry counts as thrown.
-    const runJs = async ({ f, a, r }) => {
+    // What a path such as "app.chart" names on window
+    const onWindow = (path) => {
+        return path.reduce((object, key) => object?.[key], window);
+    };
+
+    // The server calls a function on window by its path, or with o, an ElementReference, a method of that element
+    // (showModal, focus). With a number it waits for what comes back: a promise's value, or what the function
+    // threw. Anything JSON can't carry counts as thrown.
+    const runJs = async ({ f, a, r, o }) => {
         let answer;
         try {
             const path = f.split('.');
             const name = path.pop();
-            const owner = path.reduce((object, key) => object?.[key], window);
-            if (typeof owner?.[name] !== 'function') throw new Error(`${f} is not a function`);
+            const owner = o === undefined ? onWindow(path) : elements(o);
+            if (typeof owner?.[name] !== 'function') {
+                throw new Error(`${f} is not a function`);
+            }
             answer = { v: (await owner[name](...elements(a))) ?? null };
             JSON.stringify(answer);
         } catch (error) {
@@ -257,6 +265,19 @@
         event.preventDefault();
         call(el, 'data-on-click', el.hasAttribute('data-arg') ? [el.dataset.arg] : []);
     });
+
+    // data-on-dblclick="reset" data-arg="pan": as data-on-click
+    Io.directive('data-on-dblclick', 'dblclick', (el, event) => {
+        event.preventDefault();
+        const args = el.hasAttribute('data-arg') ? [el.dataset.arg] : [];
+        call(el, 'data-on-dblclick', args);
+    });
+
+    // data-on-close="closed" on a <dialog>: Escape, a form with method="dialog", or close(). It doesn't bubble,
+    // so the directive listens on the way down
+    Io.directive('data-on-close', 'close', (el) => {
+        call(el, 'data-on-close', []);
+    }, true);
 
     Io.directive('data-on-input', 'input', (el) => {
         clearTimeout(pending.get(el));
@@ -367,6 +388,11 @@
         if (behind.delete(target) && !pending.has(target)) target.value = rendered(target).value;
     });
 
+    // A dialog's open belongs to the browser: showModal() sets it, the dialog's own close ends it
+    const browserOwns = (el, attribute) => {
+        return el instanceof HTMLDialogElement && attribute === 'open';
+    };
+
     const update = (old, node) => {
         if (node.nodeType !== Node.ELEMENT_NODE) {
             if (old.nodeValue !== node.nodeValue) old.nodeValue = node.nodeValue;
@@ -375,7 +401,12 @@
         // data-live-ignore: the element is the browser's once it's on the page (an editor, a map, a widget)
         if (old.hasAttribute('data-live-ignore') && node.hasAttribute('data-live-ignore')) return;
         const before = rendered(old);
-        for (const { name } of [...old.attributes]) if (!node.hasAttribute(name)) old.removeAttribute(name);
+        for (const { name } of [...old.attributes]) {
+            if (node.hasAttribute(name) || browserOwns(old, name)) {
+                continue;
+            }
+            old.removeAttribute(name);
+        }
         for (const { name, value } of [...node.attributes]) if (old.getAttribute(name) !== value) old.setAttribute(name, value);
         patch(old, node);
         if (before === null) return;

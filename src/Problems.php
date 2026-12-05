@@ -16,7 +16,10 @@ use Io\View\Check;
 final class Problems
 {
     /** The events live.js listens to */
-    private const EVENTS = ['click', 'input', 'change', 'submit'];
+    private const EVENTS = ['click', 'dblclick', 'input', 'change', 'submit', 'close'];
+
+    /** Events that bring no value: the method gets a data-arg or bound arguments */
+    private const BARE = ['click', 'dblclick', 'close'];
 
     /**
      * @param class-string $class The component the template belongs to
@@ -133,8 +136,11 @@ final class Problems
             }
             $warning = match (true) {
                 !in_array($event, self::EVENTS, true) => "$attribute: live.js listens to " . implode(', ', array_map(static fn (string $e) => "data-on-$e", self::EVENTS)) . ' only, so this one never fires',
-                $event === 'click' && $name === $value && $reflection->getMethod($name)->getNumberOfRequiredParameters() > 0 && !self::hasArg($php, $offset)
-                    => "$attribute: $short::$name() needs an argument and a click brings none: add data-arg=\"...\", or bind it: $name(\$value)",
+                in_array($event, self::BARE, true)
+                    && $name === $value
+                    && $reflection->getMethod($name)->getNumberOfRequiredParameters() > 0
+                    && !self::hasArg($php, $offset)
+                    => "$attribute: $short::$name() needs an argument and a $event brings none: add data-arg=\"...\", or bind it: $name(\$value)",
                 default => null,
             };
             if ($warning !== null) {

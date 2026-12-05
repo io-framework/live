@@ -8,7 +8,7 @@ use Throwable;
 use Io\Container;
 use Io\Environment;
 use Io\Logger;
-use Io\Live\{Circuit, Js, JsException, LiveOptions, LivePlugin};
+use Io\Live\{Circuit, Connection, Js, JsException, LiveOptions, LivePlugin};
 use Io\Live\Tests\Fixtures\{Bridge, Plotter, Studio};
 
 final class JsTest extends TestCase
@@ -177,6 +177,29 @@ final class JsTest extends TestCase
         $plotter->close();
         $circuit->close();
         $this->assertSame($stops + 2, Plotter::$stops);
+    }
+
+    public function testInvokeVoidOnCallsAMethodOfTheElement(): void
+    {
+        $this->mounted();
+        $this->handle(['t' => 'call', 'id' => 'c0', 'm' => 'focusChart', 'a' => []]);
+
+        $chart = ['$liveRef' => ['c0', 'chart']];
+        $this->assertSame([['t' => 'js', 'f' => 'focus', 'a' => [], 'o' => $chart]], $this->sent);
+    }
+
+    public function testRenderOutsideAnActionSendsWhatChanged(): void
+    {
+        $circuit = $this->mounted();
+        $bridge = $circuit->byId('c0')?->component;
+        $this->assertInstanceOf(Bridge::class, $bridge);
+
+        // As a subscription callback does: the state changes, no action renders it
+        $bridge->shown = 'from a channel';
+        $circuit->services()->get(Connection::class)->render();
+
+        $this->assertCount(1, $this->sent);
+        $this->assertStringContainsString('from a channel', (string) $this->sent[0]['html']);
     }
 
     public function testInvokeVoidOutsideAnActionGoesOutAtOnce(): void

@@ -29,7 +29,7 @@ final class Js
     /** @var array<int, Task> What the calls still waiting wait on */
     private array $waiters = [];
 
-    /** @var list<array{string, list<mixed>}> */
+    /** @var list<array{string, list<mixed>, ?ElementReference}> The calls that wait for the action's end */
     private array $later = [];
 
     /**
@@ -82,21 +82,25 @@ final class Js
      */
     public function invokeVoid(string $function, mixed ...$args): void
     {
-        if (!$this->connected) {
-            return;
-        }
-        $this->later[] = [$function, array_values($args)];
-        // Outside an action, a timer or a render (in a Messaging\Channel subscription, say) no render follows: at once
-        if ($this->acting !== null && !($this->acting)()) {
-            $this->flush();
-        }
+        $this->later($function, array_values($args), null);
+    }
+
+    /**
+     * Calls a method of the element itself, as invokeVoid() calls a function: `showModal()` or `close()` of a
+     * `<dialog>`, `focus()`, `scrollIntoView()`.
+     *
+     *     $this->js->invokeVoidOn($this->dialog, 'showModal');
+     */
+    public function invokeVoidOn(ElementReference $element, string $method, mixed ...$args): void
+    {
+        $this->later($method, array_values($args), $element);
     }
 
     /** @internal The action is done: what invokeVoid() kept goes out, behind its render. */
     public function flush(): void
     {
-        foreach (array_splice($this->later, 0) as [$function, $args]) {
-            ($this->send)(self::call($function, $args));
+        foreach (array_splice($this->later, 0) as [$function, $args, $element]) {
+            ($this->send)(self::call($function, $args, element: $element));
         }
     }
 
@@ -147,8 +151,35 @@ final class Js
     }
 
     /** @param list<mixed> $args */
-    private static function call(string $function, array $args, ?int $id = null): string
+    private function later(string $function, array $args, ?ElementReference $element): void
     {
-        return json_encode(['t' => 'js', 'f' => $function, 'a' => $args] + ($id === null ? [] : ['r' => $id]), JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE);
+        if (!$this->connected) {
+            return;
+        }
+        $this->later[] = [$function, $args, $element];
+
+        // Outside an action, a timer or a render (in a Messaging\Channel subscription, say) no render follows: at once
+        $acting = $this->acting === null || ($this->acting)();
+        if (!$acting) {
+            $this->flush();
+        }
+    }
+
+    /**
+     * The message for the browser: the function, or with $element the element's method; with $id it answers.
+     *
+     * @param list<mixed> $args
+     */
+    private static function call(string $function, array $args, ?int $id = null, ?ElementReference $element = null): string
+    {
+        $message = ['t' => 'js', 'f' => $function, 'a' => $args];
+        if ($element !== null) {
+            $message['o'] = $element;
+        }
+        if ($id !== null) {
+            $message['r'] = $id;
+        }
+
+        return json_encode($message, JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE);
     }
 }

@@ -39,6 +39,11 @@ final class Bridge
         $this->js->invokeVoid('chart.plot', $this->chart, ['on' => $this->chart, 'points' => [1, 2]]);
     }
 
+    public function focusChart(): void
+    {
+        $this->js->invokeVoidOn($this->chart, 'focus');
+    }
+
     #[JsInvokable]
     public function resize(int $width, string $unit = 'px'): string
     {

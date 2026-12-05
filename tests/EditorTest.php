@@ -112,7 +112,7 @@ final class EditorTest extends TestCase
         // Warnings: a click that brings no value to a method that needs one, an event live.js never sends
         $this->assertSame([
             '1 warning: data-on-click="add": Counter::add() needs an argument and a click brings none: add data-arg="...", or bind it: add($value)',
-            '3 warning: data-on-keyup="add": live.js listens to data-on-click, data-on-input, data-on-change, data-on-submit only, so this one never fires',
+            '3 warning: data-on-keyup="add": live.js listens to data-on-click, data-on-dblclick, data-on-input, data-on-change, data-on-submit, data-on-close only, so this one never fires',
         ], $this->problems(self::FIXTURES . '/Counter.Template.php', "<b data-on-click=\"add\">\n<b data-on-click=\"add\" title=\"<?= \$a > 1 ?>\" data-arg=\"{{ \$n }}\"><b data-on-input=\"add\"><b data-on-click=\"add(1)\">\n<input data-on-keyup=\"add\">"));
         // Markup that was commented out names nothing, as for the compiler
         $this->assertSame(
