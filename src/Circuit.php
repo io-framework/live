@@ -464,9 +464,13 @@ final class Circuit
         $this->roots = 0;
     }
 
-    /** The connection dropped, the browser may come back: timers pause, nothing is sent until reattach(). */
+    /**
+     * The connection dropped, the browser may come back: timers pause, nothing is sent until reattach(), and the
+     * components' #[Offline] methods run.
+     */
     public function detach(): void
     {
+        $online = $this->js->connected;
         foreach ($this->nodes as $node) {
             foreach ($node->timers as $cancel) {
                 $cancel();
@@ -476,11 +480,19 @@ final class Circuit
         $this->send = static fn () => null;
         $this->js->connected(false);
         $this->broadcast->disconnect($this);
+        if (!$online) {
+            return;
+        }
+        $this->within(function (): void {
+            foreach ($this->nodes as $node) {
+                $this->hooks($node, Offline::class);
+            }
+        });
     }
 
     /**
      * The browser is back on a new connection: timers run again, and every top-level component renders, since
-     * the browser missed whatever changed in between.
+     * the browser missed whatever changed in between. The components' #[Online] methods run before that render.
      *
      * @param Closure(string): void $send
      * @param (Closure(): void)|null $close Closes the new connection
@@ -489,6 +501,7 @@ final class Circuit
     public function reattach(Closure $send, ?Request $request = null, ?Closure $close = null, ?string $page = null): void
     {
         // Called by the new connection, with its request's values
+        $offline = !$this->js->connected;
         $this->context = FiberLocal::capture();
         $this->send = $send;
         $this->js->connected(true);
@@ -500,7 +513,13 @@ final class Circuit
         foreach ($this->nodes as $node) {
             $this->startTimers($node);
         }
-        $this->serial(function (): void {
+        $this->serial(function () use ($offline): void {
+            // On the page before the connection dropped: back online
+            if ($offline) {
+                foreach ($this->nodes as $node) {
+                    $this->hooks($node, Online::class);
+                }
+            }
             // Placed while no browser was there: it comes onto the page with this render
             foreach ($this->nodes as $node) {
                 if ($node->connected) {
@@ -751,12 +770,22 @@ final class Circuit
     /** Runs a component's #[Disconnected] methods once, if its #[Connected] ones ran: it left the page for good. */
     private function disconnected(Node $node): void
     {
+        $this->hooks($node, Disconnected::class);
+        $node->connected = false;
+    }
+
+    /**
+     * Runs a component's methods that carry the attribute, if its #[Connected] ones ran. What fails is logged.
+     *
+     * @param class-string $attribute
+     */
+    private function hooks(Node $node, string $attribute): void
+    {
         if (!$node->connected) {
             return;
         }
-        $node->connected = false;
         foreach ((new ReflectionObject($node->component))->getMethods() as $method) {
-            if ($method->getAttributes(Disconnected::class) === []) {
+            if ($method->getAttributes($attribute) === []) {
                 continue;
             }
             try {

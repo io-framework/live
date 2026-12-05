@@ -150,7 +150,7 @@ final class JsTest extends TestCase
             $this->sent[] = json_decode($message, true);
         });
         $this->assertStringContainsString('started 1', (string) $this->sent[0]['html']);
-        $this->assertSame([], array_values(array_filter($this->sent, static fn (array $m) => ($m['t'] ?? null) === 'js')));
+        $this->assertSame([], array_values(array_filter($this->sent, static fn (array $m) => ($m['f'] ?? null) === 'chart.start')));
     }
 
     public function testADisconnectedMethodRunsOnceWhenTheComponentLeavesForGood(): void
@@ -177,6 +177,36 @@ final class JsTest extends TestCase
         $plotter->close();
         $circuit->close();
         $this->assertSame($stops + 2, Plotter::$stops);
+    }
+
+    public function testOfflineAndOnlineMethodsRunWhenTheConnectionDropsAndComesBack(): void
+    {
+        $send = function (string $message): void {
+            $this->sent[] = json_decode($message, true);
+        };
+        $circuit = new Circuit($this->plugin([Plotter::class]), $send, static fn () => null, static fn (): \Closure => static fn () => null);
+        $circuit->handle(json_encode(['t' => 'mount', 'id' => 'c0', 'c' => 'test-plotter', 'p' => (object) []], JSON_THROW_ON_ERROR));
+        $plotter = $circuit->byId('c0')?->component;
+        $this->assertInstanceOf(Plotter::class, $plotter);
+
+        // The connection drops twice over (its end, then parking): offline once
+        $circuit->detach();
+        $circuit->detach();
+        $this->assertSame(1, $plotter->pauses);
+        $this->assertSame(0, $plotter->resumes);
+
+        // Back on a new connection: online, and its calls follow the render
+        $this->sent = [];
+        $circuit->reattach($send);
+        $this->assertSame(1, $plotter->resumes);
+        $this->assertSame(1, $plotter->starts);
+        $js = array_values(array_filter($this->sent, static fn (array $m) => ($m['t'] ?? null) === 'js'));
+        $this->assertSame([['t' => 'js', 'f' => 'chart.resume', 'a' => [['$liveRef' => ['c0', 'canvas']]]]], $js);
+
+        // A parked tab that closes leaves for good, with no further offline
+        $circuit->detach();
+        $circuit->close();
+        $this->assertSame(2, $plotter->pauses);
     }
 
     public function testInvokeVoidOnCallsAMethodOfTheElement(): void

@@ -452,6 +452,24 @@ private function stop(): void
 }
 ```
 
+Between the two, `#[Offline]` runs when the browser's connection drops and `#[Online]` when the tab comes back on a
+new connection. The component keeps its state in between, but what it keeps busy for its browser can pause, such as
+a stream another service sends while someone watches. `#[Online]` runs before the render that follows the return:
+
+```php
+#[Offline]
+private function pause(): void
+{
+    $this->stream?->close();
+}
+
+#[Online]
+private function resume(): void
+{
+    $this->stream = $this->source->watch($this->receive(...));
+}
+```
+
 Both directions cross a trust boundary. What `invoke()` returns is input like a form field. A `#[JsInvokable]` method
 can be called by any browser with any values, whether or not the page's scripts do: only marked methods are
 reachable, the values are converted to the parameters' types, and its `#[Role]` or `#[Permissions]` hold, but which
@@ -647,7 +665,7 @@ new Development\Hook(
 
 The package also brings a PHPStan extension (included by `phpstan/extension-installer`): a private property or
 method of a `#[Component]` class that only its template uses no longer counts as unused, a `#[Ref]` property
-counts as written, and a `#[Connected]` or `#[Disconnected]` method as used.
+counts as written, and a `#[Connected]`, `#[Disconnected]`, `#[Offline]` or `#[Online]` method as used.
 
 ## Development
 
