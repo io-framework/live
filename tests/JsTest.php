@@ -9,7 +9,7 @@ use Io\Container;
 use Io\Environment;
 use Io\Logger;
 use Io\Live\{Circuit, Js, JsException, LiveOptions, LivePlugin};
-use Io\Live\Tests\Fixtures\{Bridge, Plotter};
+use Io\Live\Tests\Fixtures\{Bridge, Plotter, Studio};
 
 final class JsTest extends TestCase
 {
@@ -151,6 +151,32 @@ final class JsTest extends TestCase
         });
         $this->assertStringContainsString('started 1', (string) $this->sent[0]['html']);
         $this->assertSame([], array_values(array_filter($this->sent, static fn (array $m) => ($m['t'] ?? null) === 'js')));
+    }
+
+    public function testADisconnectedMethodRunsOnceWhenTheComponentLeavesForGood(): void
+    {
+        $send = function (string $message): void {
+            $this->sent[] = json_decode($message, true);
+        };
+        $stops = Plotter::$stops;
+        $circuit = new Circuit($this->plugin([Plotter::class, Studio::class]), $send, static fn () => null, static fn (): \Closure => static fn () => null);
+        $circuit->handle(json_encode(['t' => 'mount', 'id' => 'c0', 'c' => 'test-studio', 'p' => (object) []], JSON_THROW_ON_ERROR));
+
+        // A dropped connection the browser comes back on is no leaving
+        $circuit->detach();
+        $circuit->reattach($send);
+        $this->assertSame($stops, Plotter::$stops);
+
+        // The parent's template no longer places it
+        $circuit->handle(json_encode(['t' => 'call', 'id' => 'c0', 'm' => 'hide', 'a' => []], JSON_THROW_ON_ERROR));
+        $this->assertSame($stops + 1, Plotter::$stops);
+
+        // The tab closes: only what is still on it leaves
+        $plotter = new Circuit($this->plugin([Plotter::class]), $send, static fn () => null, static fn (): \Closure => static fn () => null);
+        $plotter->handle(json_encode(['t' => 'mount', 'id' => 'c0', 'c' => 'test-plotter', 'p' => (object) []], JSON_THROW_ON_ERROR));
+        $plotter->close();
+        $circuit->close();
+        $this->assertSame($stops + 2, Plotter::$stops);
     }
 
     public function testWithoutABrowserInvokeFailsAndInvokeVoidIsDropped(): void

@@ -411,6 +411,19 @@ private function start(): void
 }
 ```
 
+Its counterpart `#[Disconnected]` runs once when the component leaves the page for good: the tab closes, the browser
+does not come back in time after a lost connection, or a parent's template no longer places it. A dropped connection
+the browser comes back on is no leaving. It runs only for a component whose `#[Connected]` methods ran, and it stops
+what the component started outside its tab, such as a subscription:
+
+```php
+#[Disconnected]
+private function stop(): void
+{
+    $this->subscription?->cancel();
+}
+```
+
 Both directions cross a trust boundary. What `invoke()` returns is input like a form field. A `#[JsInvokable]` method
 can be called by any browser with any values, whether or not the page's scripts do: only marked methods are
 reachable, the values are converted to the parameters' types, and its `#[Role]` or `#[Permissions]` hold, but which
@@ -603,7 +616,7 @@ new Development\Hook(
 
 The package also brings a PHPStan extension (included by `phpstan/extension-installer`): a private property or
 method of a `#[Component]` class that only its template uses no longer counts as unused, a `#[Ref]` property
-counts as written, and a `#[Connected]` method as used.
+counts as written, and a `#[Connected]` or `#[Disconnected]` method as used.
 
 ## Development
 

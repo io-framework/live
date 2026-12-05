@@ -446,6 +446,11 @@ final class Circuit
     /** The browser is gone for good: every timer stops, the components are dropped. */
     public function close(): void
     {
+        $this->within(function (): void {
+            foreach ($this->nodes as $node) {
+                $this->disconnected($node);
+            }
+        });
         // Also what failed to mount: those components never got a node
         $this->live->forget('tab ' . spl_object_id($this));
         $this->detach();
@@ -735,6 +740,25 @@ final class Circuit
         foreach ((new ReflectionObject($node->component))->getMethods() as $method) {
             if ($method->getAttributes(Connected::class) !== []) {
                 $method->invoke($node->component);
+            }
+        }
+    }
+
+    /** Runs a component's #[Disconnected] methods once, if its #[Connected] ones ran: it left the page for good. */
+    private function disconnected(Node $node): void
+    {
+        if (!$node->connected) {
+            return;
+        }
+        $node->connected = false;
+        foreach ((new ReflectionObject($node->component))->getMethods() as $method) {
+            if ($method->getAttributes(Disconnected::class) === []) {
+                continue;
+            }
+            try {
+                $method->invoke($node->component);
+            } catch (Throwable $e) {
+                ($this->report)($e);
             }
         }
     }
@@ -1187,6 +1211,7 @@ final class Circuit
         foreach ($node->timers as $cancel) {
             $cancel();
         }
+        $this->disconnected($node);
         unset($this->nodes[$node->id]);
     }
 }
