@@ -179,6 +179,16 @@ final class JsTest extends TestCase
         $this->assertSame($stops + 2, Plotter::$stops);
     }
 
+    public function testInvokeVoidOutsideAnActionGoesOutAtOnce(): void
+    {
+        $circuit = $this->mounted();
+        $this->sent = [];
+
+        // As a subscription callback does: no action, no render after it
+        $circuit->services()->get(Js::class)->invokeVoid('meter.draw', [0.5]);
+        $this->assertSame([['t' => 'js', 'f' => 'meter.draw', 'a' => [[0.5]]]], $this->sent);
+    }
+
     public function testWithoutABrowserInvokeFailsAndInvokeVoidIsDropped(): void
     {
         $circuit = $this->mounted();

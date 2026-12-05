@@ -36,8 +36,9 @@ final class Js
      * @internal The circuit creates it
      *
      * @param Closure(string): void $send
+     * @param (Closure(): bool)|null $acting Whether the tab is busy with an action, a timer or a render
      */
-    public function __construct(private Closure $send)
+    public function __construct(private Closure $send, private ?Closure $acting = null)
     {
     }
 
@@ -75,12 +76,19 @@ final class Js
     /**
      * Calls the function once the action is done and its render is on the page, without waiting for it. A failure
      * shows in the browser's console. Without a browser it is dropped: a component that asks during the page's first
-     * render mounts again when the browser connects, and asks again there.
+     * render mounts again when the browser connects, and asks again there. Outside an action, a timer or a render,
+     * such as in a Messaging\Channel subscription, it goes out at once: values for a script many times a second, a
+     * meter's, without a render each time.
      */
     public function invokeVoid(string $function, mixed ...$args): void
     {
-        if ($this->connected) {
-            $this->later[] = [$function, array_values($args)];
+        if (!$this->connected) {
+            return;
+        }
+        $this->later[] = [$function, array_values($args)];
+        // Outside an action, a timer or a render (in a Messaging\Channel subscription, say) no render follows: at once
+        if ($this->acting !== null && !($this->acting)()) {
+            $this->flush();
         }
     }
 

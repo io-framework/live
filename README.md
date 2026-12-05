@@ -381,6 +381,10 @@ connects. `$js->connected` tells which. The browser connects once the page is pa
 module scripts have run before the first call reaches them. `live.invoke()` rejects without a connection, and when the method fails or is
 refused, without details.
 
+Outside an action, a timer or a render, such as in a `Messaging\Channel` subscription the component started,
+`invokeVoid()` goes out at once, with no render after it: values a script draws many times a second, a meter's, reach
+it without the template rendering each time.
+
 An element of the component's own template is passed as itself: mark it with `data-ref` and give the component a
 `#[Ref]` property of that name, which the circuit fills before the first render. The function gets the element, also
 where the reference sits deeper in the arguments. A widget that draws for itself keeps `data-live-ignore` beside it:

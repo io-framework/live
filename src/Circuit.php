@@ -119,7 +119,7 @@ final class Circuit
         $this->objects = new WeakMap();
         $this->connection = new Connection($request ?? Request::fromParts('GET', '/'), $page);
         $this->services->put($this->connection);
-        $this->js = new Js(fn (string $message) => ($this->send)($message));
+        $this->js = new Js(fn (string $message) => ($this->send)($message), fn (): bool => $this->working);
         $this->services->put($this->js);
         $this->every = $every ?? static fn (float $seconds, Closure $work): Closure => \Threading\Timer::every($seconds, $work)->cancel(...);
         $this->broadcast = $this->services->get(Broadcast::class);
